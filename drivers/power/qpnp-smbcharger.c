@@ -5100,6 +5100,9 @@ static inline int get_bpd(const char *name)
 #define JEITA_TEMP_HARD_LIMIT_BIT	BIT(5)
 #define CHGPTH_APSD_CFG		0xF5
 #define APSD_EN_BIT			BIT(0)
+#define MISC_WD_CFG		0xF1
+#define WD_TIMER_EN_BIT		BIT(0)
+#define WD_RUN_ALWAYS_BIT	BIT(1)
 static int smbchg_hw_init(struct smbchg_chip *chip)
 {
 	int rc, i;
@@ -5327,6 +5330,18 @@ static int smbchg_hw_init(struct smbchg_chip *chip)
 			pr_smb(PR_STATUS, "set tcc (%d) to 0x%02x\n",
 					chip->iterm_ma, reg);
 		}
+	}
+
+	/*
+	 * The Lumia boot firmware leaves the charger watchdog running (72 s).
+	 * Nothing here pets it, so it stops charging; turn it off.
+	 */
+	rc = smbchg_sec_masked_write(chip, chip->misc_base + MISC_WD_CFG,
+			WD_TIMER_EN_BIT | WD_RUN_ALWAYS_BIT, 0);
+	if (rc < 0) {
+		dev_err(chip->dev, "Couldn't disable charger watchdog rc = %d\n",
+				rc);
+		return rc;
 	}
 
 	/* set the safety time voltage */
