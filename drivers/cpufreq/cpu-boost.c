@@ -53,8 +53,9 @@ module_param(sync_threshold, uint, 0644);
 
 static bool input_boost_enabled;
 
-static unsigned int input_boost_ms = 40;
-module_param(input_boost_ms, uint, 0644);
+static unsigned int input_boost_ms = 1500;
+/* read-only: the device init script writes 40, too short to help scrolling */
+module_param(input_boost_ms, uint, 0444);
 
 static unsigned int migration_load_threshold = 15;
 module_param(migration_load_threshold, uint, 0644);
@@ -177,7 +178,7 @@ static int boost_adjust_notify(struct notifier_block *nb, unsigned long val,
 		break;
 
 	case CPUFREQ_START:
-		set_cpus_allowed(s->thread, *cpumask_of(cpu));
+		set_cpus_allowed_ptr(s->thread, cpumask_of(cpu));
 		break;
 	}
 
@@ -491,8 +492,12 @@ static int cpu_boost_init(void)
 		INIT_DELAYED_WORK(&s->boost_rem, do_boost_rem);
 		s->thread = kthread_run(boost_mig_sync_thread,
 				(void *) (long)cpu, "boost_sync/%d", cpu);
-		set_cpus_allowed(s->thread, *cpumask_of(cpu));
+		set_cpus_allowed_ptr(s->thread, cpumask_of(cpu));
 	}
+	/* On by default: big cores (4, 5) floor on input, for smoother scrolling */
+	per_cpu(sync_info, 4).input_boost_freq = 1248000;
+	per_cpu(sync_info, 5).input_boost_freq = 1248000;
+	input_boost_enabled = true;
 	cpufreq_register_notifier(&boost_adjust_nb, CPUFREQ_POLICY_NOTIFIER);
 	atomic_notifier_chain_register(&migration_notifier_head,
 					&boost_migration_nb);
